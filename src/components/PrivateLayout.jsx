@@ -38,6 +38,9 @@ export default function PrivateLayout() {
 
   if (!user) return null;
 
+  // Firestore enforces the same UID independently of this navigation check.
+  const isSuperuser = user.uid === "mz8ktQfJEONCaub7yccYN1gDCSI3";
+
   return (
     <div className="redsolar-workspace">
       <a href="#workspace-content" className="visually-hidden-focusable workspace-skip">Saltar al contenido</a>
@@ -108,6 +111,15 @@ export default function PrivateLayout() {
                 </NavLink>
               </li>
 
+              {isSuperuser && (
+                <li className="nav-item">
+                  <NavLink to="/cotizaciones-publicas"
+                    className={({ isActive }) => `workspace-nav-link ${isActive ? "is-active" : ""}`}
+                    onClick={() => setMenuOpen(false)}>
+                    Cotizaciones públicas
+                  </NavLink>
+                </li>
+              )}
             </ul>
             <div className="workspace-account">
               <span className="workspace-email" title={user?.email}>{user?.email}</span>
@@ -124,7 +136,7 @@ export default function PrivateLayout() {
         </div>
       </div>
       <main id="workspace-content" className="container workspace-content" tabIndex="-1">
-        <Outlet key={user.uid} context={{ user }} />
+        <Outlet key={user.uid} context={{ user, isSuperuser }} />
       </main>
       <footer className="workspace-footer container">
         <span>REDSOLAR · Soluciones fotovoltaicas</span>

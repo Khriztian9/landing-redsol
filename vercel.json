@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/cotizaciones-publicas", "destination": "/index.html" },
     { "source": "/crm", "destination": "/index.html" }
   ]
 }
