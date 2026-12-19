@@ -27,6 +27,7 @@ before(async () => {
       rules,
     },
   });
+  await environment.clearFirestore();
   owner = environment.authenticatedContext('advisor-a').firestore();
   stranger = environment.authenticatedContext('advisor-b').firestore();
   visitor = environment.unauthenticatedContext().firestore();
@@ -102,11 +103,19 @@ test('Existing private quotation policies remain usable by their owner', async (
   await assertSucceeds(deleteDoc(doc(owner, path)));
 });
 
-test('Existing public quotation policy allows public submissions but authenticated reads only', async () => {
-  const path = 'cotizaciones_publicas/existing-policy';
-  await assertSucceeds(setDoc(doc(visitor, path), { nombre: 'Solicitud pública' }));
-  await assertSucceeds(getDoc(doc(owner, path)));
-  await assertFails(getDoc(doc(visitor, path)));
-  await assertFails(updateDoc(doc(owner, path), { nombre: 'Cambio' }));
-  await assertFails(deleteDoc(doc(owner, path)));
+test('Only the configured UID can review public quotes, without editing or gaining private access', async () => {
+  const path = 'cotizaciones_publicas/submission';
+  const admin = environment.authenticatedContext('mz8ktQfJEONCaub7yccYN1gDCSI3').firestore();
+  await assertSucceeds(setDoc(doc(visitor, path), { nombre: 'Solicitud pública', fecha: serverTimestamp() }));
+  for (const db of [visitor, owner, stranger]) {
+    await assertFails(getDoc(doc(db, path)));
+    await assertFails(getDocs(collection(db, 'cotizaciones_publicas')));
+  }
+  await assertSucceeds(getDoc(doc(admin, path)));
+  await assertSucceeds(getDocs(collection(admin, 'cotizaciones_publicas')));
+  await assertFails(updateDoc(doc(admin, path), { nombre: 'Cambio' }));
+  await assertFails(deleteDoc(doc(admin, path)));
+  await assertFails(getDoc(doc(admin, clientPath)));
+  await assertSucceeds(setDoc(doc(owner, 'cotizaciones/private'), { userId: 'advisor-a' }));
+  await assertFails(getDoc(doc(admin, 'cotizaciones/private')));
 });

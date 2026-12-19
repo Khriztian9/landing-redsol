@@ -6,8 +6,8 @@ en `activities/{activityId}`. La interfaz no permite asignar otro propietario.
 Este alcance no incluye vista de gerencia ni reasignación entre asesores.
 
 No se han creado datos ficticios en producción ni se han publicado reglas de Firestore.
-El archivo completo `firestore.rules` conserva las políticas de cotizaciones
-que proporcionó el propietario el 11 de octubre de 2026 e incorpora el CRM.
+El archivo completo `firestore.rules` conserva las políticas de cotizaciones privadas
+que proporcionó el propietario el 11 de octubre de 2026 e incorpora el CRM y el acceso restringido a las públicas.
 `firebase.json` apunta a ese archivo; no despliega cambios por sí solo.
 **La protección por asesor debe verificarse y aplicarse en Firestore antes de
 usar el CRM con datos reales.** Una ruta protegida en React no protege la base
@@ -18,7 +18,7 @@ de datos por sí sola.
 1. Comparar `firestore.rules` con las reglas activas de `redsol-8a25b` justo
    antes de publicar, por si cambiaron después de la copia proporcionada.
 2. Usar el archivo completo `firestore.rules`, que incluye las políticas
-   existentes de `cotizaciones`, `cotizaciones_publicas` y la denegación global.
+   de `cotizaciones`, `cotizaciones_publicas` y la denegación global.
    `docs/firestore-crm.rules.fragment` queda como referencia del bloque añadido.
 3. Si se integran otros cambios, revisar los bloques que también coincidan con
    `/advisors/...`: un permiso global amplio permite acceso aunque este bloque
@@ -82,7 +82,7 @@ de permisos del emulador ni confirman las reglas desplegadas en producción.
 Se verificaron 8 escenarios contra el archivo completo de reglas: acceso del
 propietario, bloqueo de otros asesores y visitantes, validación de campos,
 historial inmutable, actividades sin cliente y compatibilidad con las políticas
-de cotizaciones privadas y públicas proporcionadas. Estas pruebas usaron un
+de cotizaciones privadas y el acceso por rol a las públicas. Estas pruebas usaron un
 proyecto de demostración local; no consultaron ni modificaron producción.
 
 Para reproducirlas, se requieren Node.js 20+ y Java 21. Las herramientas opcionales
@@ -112,3 +112,24 @@ cotizaciones, rechazo de referencias ajenas y recuperación de errores. No hubo
 errores de JavaScript ni peticiones a servicios externos durante esas pruebas.
 Las pruebas de interfaz no reemplazan una comprobación final con las cuentas de
 asesor después de publicar las reglas y la aplicación.
+
+## Activar la pestaña Cotizaciones públicas
+
+1. Verificar en Firebase Authentication del proyecto `redsol-8a25b` que el UID
+   de la cuenta elegida es `mz8ktQfJEONCaub7yccYN1gDCSI3`.
+2. Comparar las reglas activas con `firestore.rules` y publicar las reglas
+   integradas antes de desplegar el sitio. Eliminar cualquier permiso anterior
+   que permita leer `cotizaciones_publicas` a todos los usuarios autenticados.
+3. Desplegar la web y comprobar la pestaña en la cuenta elegida. Un asesor
+   normal que abra `/cotizaciones-publicas` debe volver al CRM.
+
+El acceso queda limitado a un único UID. Para cambiarlo, actualizar primero
+`firestore.rules` y luego `src/components/PrivateLayout.jsx` y la prueba
+en `tests/crm.rules.test.js`. Para revocarlo, publicar `allow read: if false;`
+en el bloque de cotizaciones públicas y retirar la pestaña del menú.
+
+El permiso adicional permite consultar documentos completos de
+`cotizaciones_publicas`. La pantalla omite IP y sesión, muestra 25 registros
+por página y ordena por `fecha` descendente en hora colombiana. Firestore
+excluye documentos sin ese campo. El formulario actual lo guarda automáticamente.
+No se concede acceso a carteras ni cotizaciones privadas de otros asesores.

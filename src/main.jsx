@@ -9,6 +9,7 @@ import './App.css';
 import './index.css';
 
 const CotizadorFactura = lazy(() => import('./components/Cotizadorfactura'));
+const PublicQuotes = lazy(() => import('./components/PublicQuotes'));
 const Dashboard = lazy(() => import('./components/Dashboard'));
 const AdvisorCRM = lazy(() => import('./components/AdvisorCRM'));
 const SimuladorConGrafico = lazy(() => import('./components/SimuladorConGrafico'));
@@ -26,6 +27,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <Routes>
           <Route path="/" element={<App />} />
           <Route element={<PrivateLayout />}>
+            <Route path="/cotizaciones-publicas" element={<PublicQuotes />} />
             <Route path="/crm" element={<AdvisorCRM />} />
             <Route path="/cotizador" element={<CotizadorFactura />} />
             <Route path="/dashboard" element={<Dashboard />} />
