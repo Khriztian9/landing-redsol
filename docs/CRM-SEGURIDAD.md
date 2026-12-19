@@ -136,12 +136,11 @@ No se concede acceso a carteras ni cotizaciones privadas de otros asesores.
 
 ## Matrícula de energía en cotizaciones nuevas
 
-1. Desplegar primero el lector de CASH en Render. La respuesta de
-   `/procesar-factura` incluye `matricula` como texto o `null` si hay dudas.
-2. Publicar la web y verificar ambos modos. Si el lector anterior sigue activo,
-   la página pide escribir la matrícula. La confirmación del PDF reutiliza
-   el cálculo y el guardado se realiza después de confirmar.
-3. Publicar las reglas de Firestore cuando la web actualizada ya esté disponible.
+1. Publicar la web y verificar ambos modos. Si CASH no devuelve matrícula,
+   el navegador lee la primera página mediante PDF.js. En el formato WEB-EEP
+   se compara la cabecera con el cupón. Si la lectura es ambigua se pide el
+   dato manualmente. No se requiere desplegar cambios en CASH.
+2. Publicar las reglas de Firestore cuando la web actualizada ya esté disponible.
    Una pestaña con la versión anterior debe recargarse para seguir cotizando.
 
 El campo raíz `matricula` en `cotizaciones` y `cotizaciones_publicas` conserva

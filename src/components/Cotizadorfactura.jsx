@@ -229,8 +229,18 @@ const CotizadorFactura = () => {
         return;
       }
       if (modo === "factura") {
-        setMatricula(typeof res.data.matricula === "string" ? res.data.matricula : "");
-        setPendiente(res.data);
+        let sugerida = typeof res.data.matricula === "string" ? res.data.matricula : "";
+        if (!sugerida) {
+          try {
+            const { leerMatricula } = await import("../utils/leerMatricula");
+            sugerida = await leerMatricula(file);
+          } catch {
+            // Si el navegador no puede leer el PDF, solicitar el dato manualmente.
+            sugerida = "";
+          }
+        }
+        setMatricula(sugerida);
+        setPendiente({ ...res.data, matricula: sugerida });
       } else {
         await guardarResultado(res.data, matriculaManual);
       }
