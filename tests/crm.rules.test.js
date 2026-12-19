@@ -95,7 +95,7 @@ test('Activities require a parent client and valid fields', async () => {
 
 test('Existing private quotation policies remain usable by their owner', async () => {
   const path = 'cotizaciones/existing-policy';
-  await assertSucceeds(setDoc(doc(owner, path), { userId: 'advisor-a', nombre: 'Prueba', matricula: '00123' }));
+  await assertSucceeds(setDoc(doc(owner, path), { userId: 'advisor-a', nombre: 'Prueba', modo: 'datos', matricula: '00123' }));
   await assertSucceeds(getDoc(doc(owner, path)));
   await assertFails(getDoc(doc(stranger, path)));
   await assertFails(getDoc(doc(visitor, path)));
@@ -106,7 +106,7 @@ test('Existing private quotation policies remain usable by their owner', async (
 test('Only the configured UID can review public quotes, without editing or gaining private access', async () => {
   const path = 'cotizaciones_publicas/submission';
   const admin = environment.authenticatedContext('mz8ktQfJEONCaub7yccYN1gDCSI3').firestore();
-  await assertSucceeds(setDoc(doc(visitor, path), { nombre: 'Solicitud pública', matricula: 'AB-00123', fecha: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(visitor, path), { nombre: 'Solicitud pública', modo: 'factura', matricula: 'AB-00123', fecha: serverTimestamp() }));
   for (const db of [visitor, owner, stranger]) {
     await assertFails(getDoc(doc(db, path)));
     await assertFails(getDocs(collection(db, 'cotizaciones_publicas')));
@@ -116,14 +116,14 @@ test('Only the configured UID can review public quotes, without editing or gaini
   await assertFails(updateDoc(doc(admin, path), { nombre: 'Cambio' }));
   await assertFails(deleteDoc(doc(admin, path)));
   await assertFails(getDoc(doc(admin, clientPath)));
-  await assertSucceeds(setDoc(doc(owner, 'cotizaciones/private'), { userId: 'advisor-a', matricula: '12345' }));
+  await assertSucceeds(setDoc(doc(owner, 'cotizaciones/private'), { userId: 'advisor-a', modo: 'datos', matricula: '12345' }));
   await assertFails(getDoc(doc(admin, 'cotizaciones/private')));
 });
 
-test('New quotes require a service registration string and preserve leading zeros', async () => {
+test('Manual quotes require a service registration string and preserve leading zeros', async () => {
   for (const [db, path] of [[visitor, 'cotizaciones_publicas'], [owner, 'cotizaciones']]) {
     const ref = doc(db, path + '/matricula');
-    const data = { userId: 'advisor-a' };
+    const data = { userId: 'advisor-a', modo: 'datos' };
     await assertFails(setDoc(ref, data));
     for (const matricula of [123, null, '', ' ', 'N/A', 'abc', '1'.repeat(41)]) {
       await assertFails(setDoc(ref, { ...data, matricula }));
@@ -133,5 +133,15 @@ test('New quotes require a service registration string and preserve leading zero
       const stored = await getDoc(doc(context.firestore(), ref.path));
       if (stored.data().matricula !== '00123-4') throw new Error('Matrícula alterada');
     });
+  }
+});
+
+test('PDF quotes allow an unreadable registration only as null', async () => {
+  for (const [db, path] of [[visitor, 'cotizaciones_publicas'], [owner, 'cotizaciones']]) {
+    const ref = doc(db, path + '/factura');
+    const data = { userId: 'advisor-a', modo: 'factura' };
+    await assertFails(setDoc(ref, { ...data, modo: 'otro', matricula: null }));
+    await assertFails(setDoc(ref, { ...data, matricula: 'N/A' }));
+    await assertSucceeds(setDoc(ref, { ...data, matricula: null }));
   }
 });

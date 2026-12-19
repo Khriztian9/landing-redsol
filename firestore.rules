@@ -12,9 +12,10 @@ service cloud.firestore {
 
     function validMatricula() {
       let value = request.resource.data.matricula;
-      return value is string && value.size() <= 40
+      return (request.resource.data.modo == 'factura' && value == null)
+        || (value is string && value.size() <= 40
         && value.matches('[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*')
-        && value.matches('.*[0-9].*');
+        && value.matches('.*[0-9].*'));
     }
 
     match /cotizaciones/{docId} {

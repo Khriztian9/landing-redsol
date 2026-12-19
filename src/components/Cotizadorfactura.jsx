@@ -9,14 +9,14 @@ import { db } from "../firestore";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 
 
-function Matricula({ value, onChange, confirmar = false }) {
+function Matricula({ value, onChange }) {
   return (
     <div>
       <label className="form-label" htmlFor="quote-matricula">Matrícula del servicio de energía *</label>
       <input id="quote-matricula" className="form-control" type="text" required
         autoComplete="off" maxLength={40} pattern="(?=.*[0-9])[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*"
         title="Usa letras, números y guiones. Incluye al menos un número."
-        autoFocus={confirmar} value={value} onChange={e => onChange(e.target.value.trim())}
+        value={value} onChange={e => onChange(e.target.value.trim())}
         aria-describedby="quote-matricula-hint" />
       <small id="quote-matricula-hint">Cópiala de tu factura con los ceros iniciales. No uses el número del medidor.</small>
     </div>
@@ -24,8 +24,6 @@ function Matricula({ value, onChange, confirmar = false }) {
 }
 
 const CotizadorFactura = () => {
-  const [pendiente, setPendiente] = useState(null);
-  const [matricula, setMatricula] = useState("");
   const [matriculaManual, setMatriculaManual] = useState("");
   const [file, setFile] = useState(null);
   const [estructura, setEstructura] = useState("trapezoidal");
@@ -161,7 +159,6 @@ const CotizadorFactura = () => {
     try {
       await guardarCotizacion(cotizacion);
       setResultado(cotizacion);
-      setPendiente(null);
     } catch {
       setError("No se pudo guardar la cotización. Revisa tu conexión y vuelve a intentarlo.");
     }
@@ -174,10 +171,6 @@ const CotizadorFactura = () => {
     setError(null);
 
     try {
-      if (pendiente) {
-        await guardarResultado(pendiente, matricula);
-        return;
-      }
       let res;
 
       if (modo === "factura") {
@@ -229,18 +222,21 @@ const CotizadorFactura = () => {
         return;
       }
       if (modo === "factura") {
-        let sugerida = typeof res.data.matricula === "string" ? res.data.matricula : "";
-        if (!sugerida) {
+        const valor = res.data.matricula;
+        let extraida = typeof valor === "string" ? valor.trim() : "";
+        if (!/^(?=.*[0-9])[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(extraida) || extraida.length > 40) {
+          extraida = "";
+        }
+        if (!extraida) {
           try {
             const { leerMatricula } = await import("../utils/leerMatricula");
-            sugerida = await leerMatricula(file);
+            extraida = await leerMatricula(file);
           } catch {
-            // Si el navegador no puede leer el PDF, solicitar el dato manualmente.
-            sugerida = "";
+            // La lectura de matrícula es opcional para facturas.
+            extraida = "";
           }
         }
-        setMatricula(sugerida);
-        setPendiente({ ...res.data, matricula: sugerida });
+        await guardarResultado(res.data, extraida || null);
       } else {
         await guardarResultado(res.data, matriculaManual);
       }
@@ -280,7 +276,7 @@ const CotizadorFactura = () => {
         <p>Tu próxima fuente de energía empieza aquí. Comparte tu factura o los datos de tu consumo para obtener una estimación preliminar.</p>
       </header>
       <form onSubmit={handleSubmit}>
-        <fieldset className="quote-form" disabled={loading || !!pendiente}>
+        <fieldset className="quote-form" disabled={loading}>
           <div className="quote-input-section">
             <div className="quote-step"><span>01</span><h3>Conozcamos tu consumo</h3></div>
             <div className="toggle-cotizador" role="group" aria-label="Modo de cotización">
@@ -319,35 +315,17 @@ const CotizadorFactura = () => {
               <div><label className="form-label" htmlFor="quote-system">Tipo de sistema</label><select id="quote-system" className="form-select" value={tipoInversor} onChange={(e) => setTipoInversor(e.target.value)}><option value="ongrid">On Grid</option><option value="hibrido">Híbrido</option></select></div>
             </div>
             <div className="quote-coverage"><label className="form-label" htmlFor="quote-coverage"><span>Cobertura de generación</span><strong>{porcentajeGeneracion}%</strong></label><input id="quote-coverage" type="range" className="form-range" min="50" max="200" step="50" value={porcentajeGeneracion} onChange={(e) => setPorcentajeGeneracion(parseInt(e.target.value, 10))} /><div className="quote-range-labels"><span>50%</span><span>100%</span><span>150%</span><span>200%</span></div></div>
-            {!pendiente && <button type="submit" className="btn btn-redsolar-primary w-100" disabled={loading}>{loading ? <>Procesando… <span className="spinner-border spinner-border-sm" aria-hidden="true" /></> : <>Calcular mi sistema <i className="bi bi-arrow-up-right" aria-hidden="true" /></>}</button>}
+            <button type="submit" className="btn btn-redsolar-primary w-100" disabled={loading}>{loading ? <>Procesando… <span className="spinner-border spinner-border-sm" aria-hidden="true" /></> : <>Calcular mi sistema <i className="bi bi-arrow-up-right" aria-hidden="true" /></>}</button>
             <p className="quote-note">Una estimación inicial. La propuesta definitiva se confirma con la evaluación técnica.</p>
           </div>
         </fieldset>
-        {pendiente && (
-          <section className="border rounded p-4 mt-3">
-            <div className="quote-step"><span>03</span><h3>Confirma tu matrícula</h3></div>
-            <p>{pendiente.matricula
-              ? "Verifica el número que leímos en tu factura y corrígelo si es necesario."
-              : "No pudimos identificar la matrícula con certeza. Escríbela para continuar."}</p>
-            <fieldset disabled={loading}>
-              <Matricula confirmar value={matricula} onChange={setMatricula} />
-              <div className="d-flex gap-3 flex-wrap mt-3">
-                <button type="submit" className="btn btn-redsolar-primary">
-                  {loading ? "Guardando…" : "Confirmar y ver cotización"}
-                </button>
-                <button type="button" className="btn btn-outline-dark"
-                  onClick={() => { setPendiente(null); setError(null); }}>Volver al formulario</button>
-              </div>
-            </fieldset>
-          </section>
-        )}
       </form>
       {error && <div className="alert alert-danger mt-4" role="alert">{error}</div>}
       {resultado && (
         <section className="quote-results" aria-labelledby="quote-result-title" aria-live="polite">
           <span className="section-kicker">Tu proyecto, en cifras</span><h3 id="quote-result-title">Una primera mirada a tu sistema.</h3>
           <div className="table-responsive"><table className="table align-middle"><thead><tr><th scope="col">Características</th><th scope="col">Estimación</th></tr></thead><tbody>
-            <tr><th scope="row">Matrícula</th><td>{resultado.matricula}</td></tr>
+            {resultado.matricula && <tr><th scope="row">Matrícula</th><td>{resultado.matricula}</td></tr>}
             <tr><th scope="row">Nombre</th><td>{resultado.nombre}</td></tr><tr><th scope="row">Dirección</th><td>{resultado.direccion}</td></tr><tr><th scope="row">Municipio</th><td>{resultado.municipio}</td></tr><tr><th scope="row">Estrato</th><td>{resultado.estrato}</td></tr><tr><th scope="row">Tipo de servicio</th><td>{resultado.tipo_servicio}</td></tr><tr><th scope="row">Consumo mensual</th><td>{Number(resultado.consumo_kwh).toFixed(0)} kWh</td></tr><tr><th scope="row">Número de paneles</th><td>{resultado.numero_paneles}</td></tr><tr><th scope="row">Inversor</th><td>{resultado.inversor_utilizado}</td></tr><tr className="quote-price"><th scope="row">Inversión estimada</th><td>{resultado.precio_total?.toLocaleString("es-CO", { style: "currency", currency: "COP" })}</td></tr><tr><th scope="row">Generación mensual</th><td>{resultado.generacion_mensual_min && resultado.generacion_mensual_max ? `${resultado.generacion_mensual_min.toFixed(0)} – ${resultado.generacion_mensual_max.toFixed(0)} kWh` : "N/D"}</td></tr><tr><th scope="row">Cobertura</th><td>{resultado.porcentaje_generacion ?? porcentajeGeneracion}%</td></tr>
           </tbody></table></div>
           <div className="quote-download"><button type="button" className="btn btn-redsolar-primary" onClick={exportarPDF} disabled={generandoPDF}><i className="bi bi-file-earmark-pdf" aria-hidden="true" />{generandoPDF ? "Preparando propuesta…" : "Descargar propuesta PDF"}</button><p>Resumen, detalle técnico, inversión y próximos pasos en un solo documento.</p></div>

@@ -79,7 +79,7 @@ de permisos del emulador ni confirman las reglas desplegadas en producción.
 
 ## Pruebas de permisos en emulador
 
-Se verificaron 9 escenarios contra el archivo completo de reglas: acceso del
+Se verificaron 10 escenarios contra el archivo completo de reglas: acceso del
 propietario, bloqueo de otros asesores y visitantes, validación de campos,
 historial inmutable, actividades sin cliente y compatibilidad con las políticas
 de cotizaciones privadas y el acceso por rol a las públicas. Estas pruebas usaron un
@@ -136,14 +136,14 @@ No se concede acceso a carteras ni cotizaciones privadas de otros asesores.
 
 ## Matrícula de energía en cotizaciones nuevas
 
-1. Publicar la web y verificar ambos modos. Si CASH no devuelve matrícula,
-   el navegador lee la primera página mediante PDF.js. En el formato WEB-EEP
-   se compara la cabecera con el cupón. Si la lectura es ambigua se pide el
-   dato manualmente. No se requiere desplegar cambios en CASH.
-2. Publicar las reglas de Firestore cuando la web actualizada ya esté disponible.
-   Una pestaña con la versión anterior debe recargarse para seguir cotizando.
+1. Publicar primero las reglas actualizadas de Firestore. Una cotización en
+   modo `factura` puede guardar `matricula: null` si la extracción falla.
+   En modo `datos` la matrícula sigue siendo obligatoria.
+2. Desplegar la web. El cotizador usa la matrícula devuelta por CASH o lee
+   la primera página con PDF.js. En el formato WEB-EEP compara la cabecera
+   con el cupón. Guarda el resultado sin pedir confirmación.
 
-El campo raíz `matricula` en `cotizaciones` y `cotizaciones_publicas` conserva
-ceros iniciales. Admite hasta 40 caracteres alfanuméricos, con al menos un
-dígito y guiones entre grupos. Las reglas validan el formato al crear, sin
-verificar la titularidad del servicio. No hay migración de registros anteriores.
+El campo raíz `matricula` conserva ceros iniciales y admite hasta 40 caracteres
+alfanuméricos, al menos un dígito y guiones entre grupos. Las reglas validan
+el formato al crear. El modo lo declara el cliente y Firestore no verifica el
+PDF ni la titularidad del servicio. Los registros anteriores se conservan.
