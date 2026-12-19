@@ -79,7 +79,7 @@ de permisos del emulador ni confirman las reglas desplegadas en producción.
 
 ## Pruebas de permisos en emulador
 
-Se verificaron 8 escenarios contra el archivo completo de reglas: acceso del
+Se verificaron 9 escenarios contra el archivo completo de reglas: acceso del
 propietario, bloqueo de otros asesores y visitantes, validación de campos,
 historial inmutable, actividades sin cliente y compatibilidad con las políticas
 de cotizaciones privadas y el acceso por rol a las públicas. Estas pruebas usaron un
@@ -133,3 +133,17 @@ El permiso adicional permite consultar documentos completos de
 por página y ordena por `fecha` descendente en hora colombiana. Firestore
 excluye documentos sin ese campo. El formulario actual lo guarda automáticamente.
 No se concede acceso a carteras ni cotizaciones privadas de otros asesores.
+
+## Matrícula de energía en cotizaciones nuevas
+
+1. Publicar la web y verificar ambos modos. Si CASH no devuelve matrícula,
+   el navegador lee la primera página mediante PDF.js. En el formato WEB-EEP
+   se compara la cabecera con el cupón. Si la lectura es ambigua se pide el
+   dato manualmente. No se requiere desplegar cambios en CASH.
+2. Publicar las reglas de Firestore cuando la web actualizada ya esté disponible.
+   Una pestaña con la versión anterior debe recargarse para seguir cotizando.
+
+El campo raíz `matricula` en `cotizaciones` y `cotizaciones_publicas` conserva
+ceros iniciales. Admite hasta 40 caracteres alfanuméricos, con al menos un
+dígito y guiones entre grupos. Las reglas validan el formato al crear, sin
+verificar la titularidad del servicio. No hay migración de registros anteriores.

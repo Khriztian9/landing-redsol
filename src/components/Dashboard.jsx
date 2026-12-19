@@ -209,6 +209,7 @@ const Dashboard = () => {
                     <div className="row">
                       <div className="col-md-6">
                         <p><strong>Email:</strong> {coti.email}</p>
+                        <p><strong>Matrícula:</strong> {typeof coti.matricula === "string" ? coti.matricula : "—"}</p>
                         <p><strong>Dirección:</strong> {coti.direccion}</p>
                         <p><strong>Municipio:</strong> {coti.municipio}</p>
                         <p><strong>Estrato:</strong> {coti.estrato}</p>

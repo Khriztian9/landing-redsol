@@ -23,6 +23,7 @@ function Quote({ snapshot }) {
   const price = field('precio_total');
   const date = data.fecha instanceof Timestamp ? dateFormat.format(data.fecha.toDate()) : 'Sin fecha';
   const details = [
+    ['Matrícula', field('matricula')],
     ['Dirección', field('direccion')],
     ['Estrato', field('estrato')],
     ['Servicio', field('tipo_servicio')],
