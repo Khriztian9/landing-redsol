@@ -10,13 +10,20 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function validMatricula() {
+      let value = request.resource.data.matricula;
+      return value is string && value.size() <= 40
+        && value.matches('[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*')
+        && value.matches('.*[0-9].*');
+    }
+
     match /cotizaciones/{docId} {
-      allow create: if isSignedIn();
+      allow create: if isSignedIn() && validMatricula();
       allow read, update, delete: if isOwner(resource.data.userId);
     }
 
     match /cotizaciones_publicas/{docId} {
-      allow create: if true;
+      allow create: if validMatricula();
       allow read: if isOwner('mz8ktQfJEONCaub7yccYN1gDCSI3');
       allow update, delete: if false;
     }
