@@ -1,3 +1,5 @@
+import { prepareVisit, maxPhotos, maxPhotoBytes } from '../src/utils/visits.js';
+import { sampleVisit } from './visitFixture.js';
 import { before, after, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -191,4 +193,51 @@ test('Invalid visits and unauthorized photos are rejected atomically', async () 
   await assertFails(writeVisit(owner, 'bad', {}, { ...jpeg, image: Bytes.fromUint8Array(new Uint8Array(700001)) }));
   await assertFails(setDoc(doc(owner, 'technicalVisits/missing/photos/0'), jpeg));
   await assertSucceeds(writeVisit(owner, 'bad'));
+});
+
+test('Question-linked photos work for all segments and retain owner/admin permissions', async () => {
+  const admin = environment.authenticatedContext('mz8ktQfJEONCaub7yccYN1gDCSI3').firestore();
+  for (const segment of ['Residencial', 'Comercial', 'Industrial']) {
+    const fields = segment === 'Residencial' ? ['meter'] : ['roof1_purlinSpacing', 'roof2_beamSpacing'];
+    const count = segment === 'Industrial' ? maxPhotos : 1;
+    const survey = prepareVisit({ ...sampleVisit(segment), clientId: 'first' }, Array(count).fill({ fields }));
+    const batch = writeBatch(owner);
+    const path = visitsPath + '/' + segment;
+    batch.set(doc(owner, path), { ...survey, ownerId: 'advisor-a', createdAt: serverTimestamp() });
+    for (let i = 0; i < count; i++) {
+      batch.set(doc(owner, path + '/photos/' + i), { fields, image: Bytes.fromUint8Array(new Uint8Array(maxPhotoBytes)) });
+    }
+    batch.set(doc(owner, clientPath + '/activities/visit-' + segment), { type: 'meeting', text: segment, createdAt: serverTimestamp() });
+    await assertSucceeds(batch.commit());
+    for (const db of [owner, admin, stranger, visitor]) {
+      const check = db === owner || db === admin ? assertSucceeds : assertFails;
+      await check(getDoc(doc(db, path)));
+      await check(getDoc(doc(db, path + '/photos/0')));
+      await assertFails(updateDoc(doc(db, path + '/photos/0'), { fields: ['gauge'] }));
+    }
+  }
+});
+
+test('New surveys reject orphan photos, invalid links, oversize data and incomplete technical answers', async () => {
+  const data = prepareVisit(sampleVisit(), [{ fields: ['meter'] }]);
+  const photo = { fields: ['meter'], image: jpeg.image };
+  const ref = doc(owner, visitsPath, 'invalidV2');
+  async function create(extra, image) {
+    const batch = writeBatch(owner);
+    batch.set(ref, { ...data, ownerId: 'advisor-a', createdAt: serverTimestamp(), ...extra });
+    if (image) batch.set(doc(ref, 'photos', '0'), image);
+    return batch.commit();
+  }
+  for (const invalid of [null, jpeg, { ...photo, fields: [] }, { ...photo, fields: ['roof7_area'] },
+    { ...photo, image: Bytes.fromUint8Array(new Uint8Array(maxPhotoBytes + 1)) }]) {
+    await assertFails(create({}, invalid));
+  }
+  const answers = { ...data.answers };
+  delete answers.roof1_beamSpacing;
+  for (const invalid of [{ answers }, { ownerId: 'advisor-b' }, { photoCount: maxPhotos + 1 },
+    { version: 3 }, { clientId: 'missing' }, { answers: { ...data.answers, distance: -1 } }]) {
+    await assertFails(create(invalid, photo));
+  }
+  await assertSucceeds(create({}, photo));
+  await assertFails(setDoc(doc(ref, 'photos', '1'), photo));
 });
