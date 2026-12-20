@@ -111,6 +111,13 @@ export default function PrivateLayout() {
                 </NavLink>
               </li>
 
+              <li className="nav-item">
+                <NavLink to="/visitas"
+                  className={({ isActive }) => `workspace-nav-link ${isActive ? "is-active" : ""}`}
+                  onClick={() => setMenuOpen(false)}>
+                  Visitas
+                </NavLink>
+              </li>
               {isSuperuser && (
                 <li className="nav-item">
                   <NavLink to="/cotizaciones-publicas"

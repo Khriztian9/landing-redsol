@@ -141,6 +141,10 @@ function ClientDetail({ client, onClose, onEdit, onNotice }) {
         <div><dt>Proyecto</dt><dd>{client.interest || 'Sin especificar'}</dd></div>
         <div><dt>Cotización</dt><dd>{client.quoteId ? <Link to={`/dashboard#quote-${encodeURIComponent(client.quoteId)}`}>{client.quoteLabel || 'Ver cotización'} <Icon name="arrow-up-right" /></Link> : 'Sin vincular'}</dd></div>
       </dl>
+      <div className="d-flex gap-3 flex-wrap mb-3">
+        <Link className="btn btn-dark btn-sm" to={`/visitas?cliente=${encodeURIComponent(client.id)}&nueva=1`}>Registrar visita técnica</Link>
+        <Link className="btn btn-outline-dark btn-sm" to={`/visitas?cliente=${encodeURIComponent(client.id)}`}>Ver visitas</Link>
+      </div>
       <label className="crm-field"><span>Actualizar etapa</span><select className="form-select" value={client.stage} disabled={busy} onChange={(event) => perform(() => updateClient(client.id, { stage: event.target.value }), 'Etapa actualizada.')}>{CRM_STAGES.map((stage) => <option key={stage.id} value={stage.id}>{stage.label}</option>)}</select></label>
       <section className="crm-next-step" aria-label="Próximo seguimiento"><div><span className="crm-small-label">PRÓXIMO SEGUIMIENTO</span><strong>{client.nextFollowUp ? formatDate(client.nextFollowUp) : 'Sin programar'}</strong><p>{client.nextAction || 'Define el próximo paso para esta oportunidad.'}</p>{isClosed(client) && <small>Oportunidad cerrada · fuera de pendientes</small>}</div>{client.nextFollowUp ? <button className="btn btn-outline-dark btn-sm" disabled={busy} onClick={() => { setCompletion({ nextFollowUp: client.nextFollowUp, nextAction: client.nextAction }); setText(''); }}><Icon name="check2" /> Completar</button> : <button className="btn btn-outline-dark btn-sm" disabled={busy} onClick={onEdit}>Programar</button>}</section>
       <form onSubmit={record} className="crm-activity-form">

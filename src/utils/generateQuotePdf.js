@@ -149,7 +149,7 @@ export const generateQuotePdf = async ({ resultado, configuracion, advisorEmail 
   ]);
   const today = new Date();
   const date = today.toLocaleDateString("es-CO", { year: "numeric", month: "long", day: "numeric" });
-  const reference = `RS-${today.toISOString().slice(0, 10).replaceAll("-", "")}-${String(today.getTime()).slice(-4)}`;
+  const reference = resultado.referencia;
   const monthlyMin = asNumber(resultado.generacion_mensual_min);
   const monthlyMax = asNumber(resultado.generacion_mensual_max);
   const annualMin = monthlyMin === null ? null : monthlyMin * 12;
@@ -197,7 +197,7 @@ export const generateQuotePdf = async ({ resultado, configuracion, advisorEmail 
 
   addSectionTitle(doc, "Resumen de tu solución", 116, "Estimación basada en la información suministrada.");
   addMetricCard(doc, {
-    x: 15, y: 134, width: 56, label: "Potencia instalada",
+    x: 15, y: 134, width: 56, label: "Potencia estimada",
     value: formatWithUnit(resultado.potencia_kwp, "kWp", 2), detail: "Capacidad estimada del sistema",
   });
   addMetricCard(doc, {
