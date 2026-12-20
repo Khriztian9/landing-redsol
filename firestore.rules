@@ -104,22 +104,67 @@ service cloud.firestore {
     }
 
     match /technicalVisits/{visitId} {
+      function validMeasurement(value) {
+        return value == 'Por verificar'
+          || (value is number && value > 0 && value <= 100000);
+      }
+
+      function advancedAnswers(a, industrial) {
+        return a.keys().hasAll(['meterType', 'parallel', 'diagram', 'demand', 'board', 'bus',
+            'spare', 'connection', 'panel', 'generator', 'transfer', 'export', 'grid', 'trafo',
+            'bonding', 'earthRun', 'earthTest', 'lightning', 'crossings', 'network', 'dataRun',
+            'lifting', 'lifeline', 'study'])
+          && a.panel in ['0','1','2','3','4','5','6','7','8','9','10','11','12','Por verificar']
+          && a.transfer in ['0','1','2','3','4','5','6','Por verificar']
+          && a.trafo in ['0','1','2','3','4','5','6','Por verificar']
+          && (a.panel in ['0', 'Por verificar'] || a.keys().hasAll(['panel1_name', 'panel1_breaker', 'panel1_run']))
+          && (a.transfer in ['0', 'Por verificar'] || a.keys().hasAll(['transfer1_type', 'transfer1_rating', 'transfer1_run']))
+          && (a.trafo in ['0', 'Por verificar'] || a.keys().hasAll(['trafo1_capacity', 'trafo1_run', 'trafo1_secondary']))
+          && (a.earthTest != 'Sí' || a.keys().hasAll(['resistance', 'testAge']))
+          && (a.roof == 'Por verificar' || (a.keys().hasAll(['roof1_purlin', 'roof1_beam',
+              'roof1_height', 'roof1_condition', 'roof1_pitch'])
+            && (a.roof1_purlin == 'Sin correas' || validMeasurement(a.roof1_purlinSpacing))
+            && (a.roof1_beam == 'Sin vigas' || validMeasurement(a.roof1_beamSpacing))))
+          && (!industrial || a.keys().hasAll(['loads', 'reactive', 'quality', 'shutdown']));
+      }
+
+      function surveyAnswers(v) {
+        let a = v.answers;
+        return v.version == 2 && v.photoCount <= 16 && a is map && a.size() <= 400
+          && a.keys().hasAll(['meter', 'supply', 'voltage', 'box', 'breaker', 'poles', 'gauge',
+            'material', 'distance', 'ground', 'spd', 'inverter', 'ac', 'route', 'access', 'roof'])
+          && visitText(a.meter, 80) && visitText(a.gauge, 80) && visitText(a.box, 80)
+          && a.supply in ['Monofásico', 'Bifásico', 'Trifásico', 'Por verificar']
+          && validMeasurement(a.breaker) && validMeasurement(a.distance) && validMeasurement(a.ac)
+          && a.roof in ['1','2','3','4','5','6','7','8','Por verificar']
+          && (a.roof == 'Por verificar' || a.keys().hasAll(['roof1_type', 'roof1_structure',
+            'roof1_area', 'roof1_orientation', 'roof1_shade', 'roof1_dc']))
+          && (v.segment == 'Residencial' || advancedAnswers(a, v.segment == 'Industrial'));
+      }
+
+      // Sigue aceptando el formulario anterior durante la actualización de la web.
+      function legacyVisit(v) {
+        return v.photoCount <= 8 && visitText(v.meter, 80) && visitText(v.gauge, 80) && visitText(v.box, 80)
+          && v.supply in ['Monofásico', 'Bifásico', 'Trifásico', 'Por verificar']
+          && v.breaker is number && v.breaker > 0 && v.breaker <= 100000
+          && v.distance is number && v.distance > 0 && v.distance <= 100000
+          && visitText(v.roof, 120) && visitText(v.shade, 120);
+      }
+
       function validVisit(v) {
+        let common = ['ownerId', 'createdAt', 'clientId', 'customer', 'city', 'address',
+          'reference', 'date', 'segment', 'profile', 'notes', 'photoCount'];
         return isOwner(v.ownerId) && v.createdAt == request.time
-          && v.keys().hasOnly(['ownerId', 'createdAt', 'clientId', 'customer', 'city', 'address',
-            'reference', 'date', 'segment', 'profile', 'meter', 'breaker', 'gauge', 'distance',
-            'supply', 'box', 'roof', 'shade', 'notes', 'photoCount'])
           && visitProfile(v)
           && visitText(v.customer, 120) && visitText(v.city, 100) && visitText(v.address, 200)
           && v.reference is string && v.reference.size() <= 200
           && v.date is string && v.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
-          && visitText(v.meter, 80) && visitText(v.gauge, 80) && visitText(v.box, 80)
-          && v.supply in ['Monofásico', 'Bifásico', 'Trifásico', 'Por verificar']
-          && v.breaker is number && v.breaker > 0 && v.breaker <= 100000
-          && v.distance is number && v.distance > 0 && v.distance <= 100000
-          && visitText(v.roof, 120) && visitText(v.shade, 120)
           && v.notes is string && v.notes.size() <= 2000
-          && v.photoCount is int && v.photoCount >= 1 && v.photoCount <= 8
+          && v.photoCount is int && v.photoCount >= 1
+          && ('version' in v
+            ? v.keys().hasOnly(common.concat(['version', 'answers'])) && surveyAnswers(v)
+            : v.keys().hasOnly(common.concat(['meter', 'breaker', 'gauge', 'distance', 'supply',
+                'box', 'roof', 'shade'])) && legacyVisit(v))
           && (v.clientId == '' || (visitText(v.clientId, 200) && !v.clientId.matches('.*[/].*')
             && exists(/databases/$(database)/documents/advisors/$(request.auth.uid)/crmClients/$(v.clientId))))
           && getAfter(/databases/$(database)/documents/technicalVisits/$(visitId)/photos/0).data.image is bytes;
@@ -127,21 +172,29 @@ service cloud.firestore {
 
       allow read: if visitReader(resource.data.ownerId);
       allow create: if validVisit(request.resource.data);
+      allow update, delete: if false;
 
       match /photos/{slot} {
         function visitPath() {
           return /databases/$(database)/documents/technicalVisits/$(visitId);
         }
+
         function validPhoto(p) {
           let visit = getAfter(visitPath()).data;
           return isOwner(visit.ownerId) && visit.createdAt == request.time
-            && slot.matches('[0-7]') && int(slot) < visit.photoCount
-            && p.keys().hasOnly(['image', 'category'])
-            && p.image is bytes && p.image.size() > 0 && p.image.size() <= 700000
-            && p.category in ['Medidor', 'Tablero y breaker', 'Acometida', 'Caja', 'Cubierta', 'Inversor', 'Otro'];
+            && slot.matches('([0-9]|1[0-5])') && int(slot) < visit.photoCount
+            && p.image is bytes && p.image.size() > 0
+            && ('version' in visit
+              ? p.keys().hasOnly(['image', 'fields']) && p.image.size() <= 245000
+                && p.fields is list && p.fields.size() > 0 && p.fields.size() <= 400
+                && p.fields.hasOnly(visit.answers.keys())
+              : p.keys().hasOnly(['image', 'category']) && p.image.size() <= 700000
+                && p.category in ['Medidor', 'Tablero y breaker', 'Acometida', 'Caja', 'Cubierta', 'Inversor', 'Otro']);
         }
+
         allow read: if visitReader(get(visitPath()).data.ownerId);
         allow create: if validPhoto(request.resource.data);
+        allow update, delete: if false;
       }
     }
 

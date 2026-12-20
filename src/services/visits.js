@@ -1,6 +1,6 @@
 import { Bytes, collection, doc, getDocFromServer, getDocsFromServer, query, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firestore';
-import { prepareVisit } from '../utils/visits';
+import { maxPhotoBytes, prepareVisit } from '../utils/visits';
 
 const visits = collection(db, 'technicalVisits');
 
@@ -21,19 +21,21 @@ export async function listVisits(uid, isSuperuser) {
 export async function visitPhotos(id) {
   const snapshot = await getDocsFromServer(collection(visits, id, 'photos'));
   return snapshot.docs.map(item => ({
+    id: item.id,
+    fields: item.get('fields') || [],
     category: item.get('category'),
     blob: new Blob([item.get('image').toUint8Array()], { type: 'image/jpeg' }),
-  }));
+  })).sort((a, b) => Number(a.id) - Number(b.id));
 }
 
 export async function saveVisit(uid, form, photos) {
-  const data = prepareVisit(form, photos.length);
+  const data = prepareVisit(form, photos);
   const ref = doc(visits);
   const batch = writeBatch(db);
   batch.set(ref, { ...data, ownerId: uid, createdAt: serverTimestamp() });
   for (const [index, photo] of photos.entries()) {
     const image = Bytes.fromUint8Array(new Uint8Array(await photo.blob.arrayBuffer()));
-    batch.set(doc(ref, 'photos', String(index)), { category: photo.category, image });
+    batch.set(doc(ref, 'photos', String(index)), { fields: photo.fields, image });
   }
   if (data.clientId) {
     const history = collection(db, 'advisors', uid, 'crmClients', data.clientId, 'activities');
@@ -54,7 +56,7 @@ export async function optimizePhoto(file) {
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement('canvas');
-    for (const size of [1920, 1600, 1280, 960]) {
+    for (const size of [1920, 1600, 1280, 1024, 900, 720, 600]) {
       const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -63,7 +65,7 @@ export async function optimizePhoto(file) {
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .84));
-      if (blob && blob.size <= 700000) return blob;
+      if (blob && blob.size <= maxPhotoBytes) return blob;
     }
     throw new Error('No se pudo reducir la foto. Prueba con otra imagen.');
   } finally {
