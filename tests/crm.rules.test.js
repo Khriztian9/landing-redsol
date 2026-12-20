@@ -145,3 +145,50 @@ test('PDF quotes allow an unreadable registration only as null', async () => {
     await assertSucceeds(setDoc(ref, { ...data, matricula: null }));
   }
 });
+
+const { Bytes, query, where } = requireTooling('firebase/firestore');
+const visitsPath = 'technicalVisits';
+const visit = {
+  ownerId: 'advisor-a', customer: 'Prueba', city: 'Pereira', address: 'Calle 1',
+  reference: '', date: '2026-01-01', segment: 'Industrial', profile: 'Un turno',
+  meter: '001', breaker: 150, gauge: '2 AWG', distance: 20, supply: 'Trifásico',
+  box: 'Metálica', roof: 'Panel', shade: 'Sin sombra', notes: '', clientId: '',
+};
+const jpeg = { image: Bytes.fromUint8Array(new Uint8Array([255, 216, 255, 217])), category: 'Medidor' };
+
+function writeVisit(db, id, fields = {}, photo = jpeg, count = 1) {
+  const ref = doc(db, visitsPath, id);
+  const batch = writeBatch(db);
+  batch.set(ref, { ...visit, createdAt: serverTimestamp(), photoCount: count, ...fields });
+  if (photo) for (let i = 0; i < count; i++) batch.set(doc(ref, 'photos', String(i)), photo);
+  return batch.commit();
+}
+
+test('Advisor and admin can read a private visit and its photos, including an eight-photo batch', async () => {
+  const admin = environment.authenticatedContext('mz8ktQfJEONCaub7yccYN1gDCSI3').firestore();
+  await assertSucceeds(writeVisit(owner, 'site', {}, jpeg, 8));
+  await assertSucceeds(getDocs(query(collection(owner, visitsPath), where('ownerId', '==', 'advisor-a'))));
+  await assertFails(getDocs(collection(owner, visitsPath)));
+  await assertSucceeds(getDocs(collection(admin, visitsPath)));
+  for (const db of [owner, admin, visitor, stranger]) {
+    const ref = doc(db, visitsPath, 'site');
+    const check = db === owner || db === admin ? assertSucceeds : assertFails;
+    await check(getDoc(ref));
+    await check(getDocs(collection(ref, 'photos')));
+    await check(getDoc(doc(ref, 'photos', '0')));
+    await assertFails(updateDoc(ref, { meter: '99' }));
+    await assertFails(deleteDoc(doc(ref, 'photos', '0')));
+  }
+});
+
+test('Invalid visits and unauthorized photos are rejected atomically', async () => {
+  for (const db of [stranger, visitor]) await assertFails(writeVisit(db, 'fake'));
+  for (const fields of [{ clientId: 'missing' }, { profile: 'Alto' }, { distance: -1 }, { extra: 1 }]) {
+    await assertFails(writeVisit(owner, 'bad', fields));
+  }
+  await assertFails(writeVisit(owner, 'bad', {}, null));
+  await assertFails(writeVisit(owner, 'bad', {}, { ...jpeg, image: 'https://example.org' }));
+  await assertFails(writeVisit(owner, 'bad', {}, { ...jpeg, image: Bytes.fromUint8Array(new Uint8Array(700001)) }));
+  await assertFails(setDoc(doc(owner, 'technicalVisits/missing/photos/0'), jpeg));
+  await assertSucceeds(writeVisit(owner, 'bad'));
+});

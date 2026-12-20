@@ -33,6 +33,7 @@ function MainNavbar({ user, onLoginClick, onLogout }) {
           ) : (
             <>
               <NavLink to="/crm" onClick={closeMenu}>CRM</NavLink>
+              <NavLink to="/visitas" onClick={closeMenu}>Visitas</NavLink>
               <NavLink to="/dashboard" onClick={closeMenu}>Historial</NavLink>
               <NavLink to="/app" onClick={closeMenu}>Calculadora</NavLink>
               <NavLink to="/cotizador" onClick={closeMenu}>Cotizador</NavLink>

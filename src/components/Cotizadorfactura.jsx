@@ -145,20 +145,15 @@ const CotizadorFactura = () => {
           : null,
     };
 
-    // ✅ Si hay usuario: guardas donde ya guardabas
-    if (auth.currentUser) {
-      await addDoc(collection(db, "cotizaciones"), docData);
-    } else {
-      // ✅ Si NO hay usuario: guardas anónima
-      await addDoc(collection(db, "cotizaciones_publicas"), docData);
-    }
+    const destino = docData.userId ? "cotizaciones" : "cotizaciones_publicas";
+    return addDoc(collection(db, destino), docData);
   };
 
   const guardarResultado = async (datos, registro) => {
     const cotizacion = { ...datos, matricula: registro };
     try {
-      await guardarCotizacion(cotizacion);
-      setResultado(cotizacion);
+      const guardada = await guardarCotizacion(cotizacion);
+      setResultado({ ...cotizacion, referencia: guardada.id });
     } catch {
       setError("No se pudo guardar la cotización. Revisa tu conexión y vuelve a intentarlo.");
     }
@@ -217,7 +212,8 @@ const CotizadorFactura = () => {
 
       if (!res?.data) throw new Error("El servidor no devolvió resultados");
 
-      if (res.data.error || !Number.isFinite(res.data.precio_total)) {
+      if (res.data.error || !Number.isFinite(res.data.precio_total) || res.data.precio_total <= 0
+        || !Number.isFinite(res.data.consumo_kwh) || res.data.consumo_kwh <= 0) {
         setError("No se pudo calcular el consumo. Revisa la factura o ingresa los datos manualmente.");
         return;
       }
@@ -275,7 +271,7 @@ const CotizadorFactura = () => {
         <div><span className="section-kicker">04 / Empieza tu proyecto</span><h2>Cotiza tu<br />sistema solar.</h2></div>
         <p>Tu próxima fuente de energía empieza aquí. Comparte tu factura o los datos de tu consumo para obtener una estimación preliminar.</p>
       </header>
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} onChange={() => setResultado(null)}>
         <fieldset className="quote-form" disabled={loading}>
           <div className="quote-input-section">
             <div className="quote-step"><span>01</span><h3>Conozcamos tu consumo</h3></div>
@@ -301,7 +297,7 @@ const CotizadorFactura = () => {
                 <div><label className="form-label" htmlFor="quote-city">Municipio</label><input id="quote-city" className="form-control" name="municipio" value={manual.municipio} onChange={handleManualChange} /></div>
                 <div><label className="form-label" htmlFor="quote-service">Tipo de servicio</label><select id="quote-service" className="form-select" name="tipo_servicio" value={manual.tipo_servicio} onChange={handleManualChange} required><option>Residencial</option><option>Comercial</option><option>Industrial</option></select></div>
                 {esResidencial && <div><label className="form-label" htmlFor="quote-stratum">Estrato</label><input id="quote-stratum" className="form-control" name="estrato" type="number" min="1" max="6" value={manual.estrato} onChange={handleManualChange} required /></div>}
-                <div><label className="form-label" htmlFor="quote-consumption">Consumo mensual (kWh)</label><input id="quote-consumption" className="form-control" name="consumo_kwh" type="number" min="0" step="1" value={manual.consumo_kwh} onChange={handleManualChange} required /></div>
+                <div><label className="form-label" htmlFor="quote-consumption">Consumo mensual (kWh)</label><input id="quote-consumption" className="form-control" name="consumo_kwh" type="number" min="1" step="1" value={manual.consumo_kwh} onChange={handleManualChange} required /></div>
                 <div><label className="form-label" htmlFor="quote-rate">Valor kWh (COP)</label><input id="quote-rate" className="form-control" name="valor_kwh" type="number" min="0" step="1" value={manual.valor_kwh} onChange={handleManualChange} /></div>
               </div>
             )}
@@ -326,8 +322,9 @@ const CotizadorFactura = () => {
           <span className="section-kicker">Tu proyecto, en cifras</span><h3 id="quote-result-title">Una primera mirada a tu sistema.</h3>
           <div className="table-responsive"><table className="table align-middle"><thead><tr><th scope="col">Características</th><th scope="col">Estimación</th></tr></thead><tbody>
             {resultado.matricula && <tr><th scope="row">Matrícula</th><td>{resultado.matricula}</td></tr>}
-            <tr><th scope="row">Nombre</th><td>{resultado.nombre}</td></tr><tr><th scope="row">Dirección</th><td>{resultado.direccion}</td></tr><tr><th scope="row">Municipio</th><td>{resultado.municipio}</td></tr><tr><th scope="row">Estrato</th><td>{resultado.estrato}</td></tr><tr><th scope="row">Tipo de servicio</th><td>{resultado.tipo_servicio}</td></tr><tr><th scope="row">Consumo mensual</th><td>{Number(resultado.consumo_kwh).toFixed(0)} kWh</td></tr><tr><th scope="row">Número de paneles</th><td>{resultado.numero_paneles}</td></tr><tr><th scope="row">Inversor</th><td>{resultado.inversor_utilizado}</td></tr><tr className="quote-price"><th scope="row">Inversión estimada</th><td>{resultado.precio_total?.toLocaleString("es-CO", { style: "currency", currency: "COP" })}</td></tr><tr><th scope="row">Generación mensual</th><td>{resultado.generacion_mensual_min && resultado.generacion_mensual_max ? `${resultado.generacion_mensual_min.toFixed(0)} – ${resultado.generacion_mensual_max.toFixed(0)} kWh` : "N/D"}</td></tr><tr><th scope="row">Cobertura</th><td>{resultado.porcentaje_generacion ?? porcentajeGeneracion}%</td></tr>
+            <tr><th scope="row">Nombre</th><td>{resultado.nombre}</td></tr><tr><th scope="row">Dirección</th><td>{resultado.direccion}</td></tr><tr><th scope="row">Municipio</th><td>{resultado.municipio}</td></tr><tr><th scope="row">Estrato</th><td>{resultado.estrato}</td></tr><tr><th scope="row">Tipo de servicio</th><td>{resultado.tipo_servicio}</td></tr><tr><th scope="row">Consumo mensual</th><td>{Number(resultado.consumo_kwh).toFixed(0)} kWh</td></tr><tr><th scope="row">Número de paneles</th><td>{resultado.numero_paneles}</td></tr><tr><th scope="row">Inversor</th><td>{resultado.inversor_utilizado}</td></tr><tr className="quote-price"><th scope="row">Inversión estimada</th><td>{resultado.precio_total?.toLocaleString("es-CO", { style: "currency", currency: "COP" })}</td></tr><tr><th scope="row">Generación mensual</th><td>{resultado.generacion_mensual_min && resultado.generacion_mensual_max ? `${resultado.generacion_mensual_min.toFixed(0)} – ${resultado.generacion_mensual_max.toFixed(0)} kWh` : "N/D"}</td></tr><tr><th scope="row">Cobertura objetivo</th><td>{resultado.porcentaje_generacion ?? porcentajeGeneracion}%</td></tr>
           </tbody></table></div>
+          <p className="small text-secondary">Referencia de cotización · {resultado.referencia}</p>
           <div className="quote-download"><button type="button" className="btn btn-redsolar-primary" onClick={exportarPDF} disabled={generandoPDF}><i className="bi bi-file-earmark-pdf" aria-hidden="true" />{generandoPDF ? "Preparando propuesta…" : "Descargar propuesta PDF"}</button><p>Resumen, detalle técnico, inversión y próximos pasos en un solo documento.</p></div>
         </section>
       )}
